@@ -5,6 +5,35 @@
 		{
 			"changes": [
 				{
+					"kind": "breaking",
+					"migration": {
+						"instruction": "Upgrade drizzle-orm (and drizzle-kit) to 1.0.0-rc.6 alongside this release.",
+						"manual": true
+					},
+					"summary": "Requires drizzle-orm 1.0.0-rc.6 or newer: the exported table types are now built against rc.6's table config (which adds the required `isAlias` field), so they are no longer assignable to an rc.4 `PgTable`",
+					"symbols": [
+						"queueJobsTable",
+						"queueSchema",
+						"QueueJobRow",
+						"QueueJobInsert",
+						"buildPostgresJobStore"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "Under drizzle-orm 1.0.0-rc.6, `queueJobsTable` and `queueSchema` typecheck as `PgTable` again; 0.1.10's declarations were emitted with rc.4's table config, which lacks rc.5's required `isAlias` field. Audited the store against the rc.5 and rc.6 breaking changes; no runtime changes were needed",
+					"symbols": [
+						"queueJobsTable",
+						"queueSchema"
+					]
+				}
+			],
+			"date": "2026-12-10",
+			"version": "0.2.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Builds its manifest with typebox 1.x, which @absolutejs/manifest 0.10 requires; with @sinclair/typebox, the settings schema was not recognised as a typebox schema",
 					"symbols": [
