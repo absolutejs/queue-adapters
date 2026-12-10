@@ -1,5 +1,5 @@
 import { defineImplementation, defineManifest } from '@absolutejs/manifest';
-import { Type } from '@sinclair/typebox';
+import { Type } from 'typebox';
 
 /* No serializable top-level config: both factories take a connection (from
  * env) plus the app's `jobs` definition — the module-scope binding declared

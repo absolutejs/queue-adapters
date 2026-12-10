@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { Type as t } from '@sinclair/typebox';
+import { Type as t } from 'typebox';
 import { defineJobs } from '@absolutejs/queue';
 import { createRedisJobStore, type RedisCommandClient } from '../src/index';
 
