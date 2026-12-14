@@ -73,6 +73,40 @@ suite('@absolutejs/queue-postgres', () => {
 		await client.end();
 	});
 
+	it('claims with one statement, skips locked rows and never expands invalid limits', async () => {
+		const enqueue = (runAt: number) =>
+			store.enqueue({
+				kind: 'math.add',
+				payload: { left: 1, right: 2 },
+				runAt
+			});
+		const first = await enqueue(1);
+		const second = await enqueue(2);
+		const calls: string[] = [];
+		const db = drizzle({
+			client,
+			logger: {
+				logQuery(query) {
+					calls.push(query);
+				}
+			}
+		});
+		const other = buildPostgresJobStore(db, jobs);
+		const opts = { limit: 1, now: 5, workerId: 'second' };
+		await expect(other.claimDue({ ...opts, limit: -1 })).rejects.toThrow(
+			RangeError
+		);
+		expect(await other.claimDue({ ...opts, limit: 0 })).toEqual([]);
+		await client.begin(async (tx) => {
+			await tx`select id from queue_jobs where id=${first} for update`;
+			const claimed = await other.claimDue(opts);
+			expect(claimed.map((j) => j.id)).toEqual([second]);
+			expect(claimed[0]?.claimToken).toBeTruthy();
+		});
+		expect(calls).toHaveLength(1);
+		expect(calls[0]).toMatch(/for update skip locked/i);
+		expect((await store.claimDue(opts))[0]?.id).toBe(first);
+	});
 	it('filters supported kinds before the claim limit and leaves foreign jobs untouched', async () => {
 		const newer = await store.enqueue({
 			kind: 'always.fail',

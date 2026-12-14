@@ -3,14 +3,6 @@
 // postgres.js); use whichever matches your app's primary driver so the queue
 // shares its connection pool.
 //
-// **Important: use the WebSocket driver, not `drizzle-orm/neon-http`.**
-// The queue's `claimDue` opens a transaction and selects with
-// `FOR UPDATE SKIP LOCKED` — both require row-level locking that
-// neon-http's single-statement HTTP API does not support. Neon's
-// `@neondatabase/serverless` package exposes both: the HTTP `neon()`
-// function for simple queries, and a `Pool` over WebSockets that does
-// real transactions. The queue uses the latter.
-//
 // If your app's main code already uses `drizzle-orm/neon-http` for normal
 // queries, that's fine — they're independent. Add the Pool here for the
 // queue alone, or pass an existing `Pool` from your own setup.

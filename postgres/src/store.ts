@@ -69,10 +69,15 @@ export const buildPostgresJobStore = <
 
 			return updated.length > 0;
 		},
-		claimDue: async ({ kinds, limit, now, workerId }) =>
-			db.transaction(async (tx) => {
-				const due = await tx
-					.select()
+		claimDue: async ({ kinds, limit, now, workerId }) => {
+			// Keep selection and mutation in one statement. An interrupted claim
+			// must not schedule a client-side rollback on an already closed socket.
+			if (!Number.isSafeInteger(limit) || limit < 0)
+				throw new RangeError('limit');
+			if (!limit) return [];
+			const due = db.$with('due').as(
+				db
+					.select({ id: queueJobsTable.id })
 					.from(queueJobsTable)
 					.where(
 						and(
@@ -88,26 +93,29 @@ export const buildPostgresJobStore = <
 							lte(queueJobsTable.runAt, now)
 						)
 					)
-					.orderBy(asc(queueJobsTable.runAt))
+					.orderBy(asc(queueJobsTable.runAt), asc(queueJobsTable.id))
 					.limit(limit)
-					.for('update', { skipLocked: true });
-
-				if (due.length === 0) return [];
-
-				const ids = due.map((row) => row.id);
-				const claimed = await tx
-					.update(queueJobsTable)
-					.set({
-						claimToken: sql`gen_random_uuid()::text`,
-						lockedAt: now,
-						lockedBy: workerId,
-						status: 'claimed',
-						updatedAt: now
-					})
-					.where(inArray(queueJobsTable.id, ids))
-					.returning();
-				return claimed.map((row) => toJob<Jobs>(row));
-			}),
+					.for('update', { skipLocked: true })
+			);
+			const claimed = await db
+				.with(due)
+				.update(queueJobsTable)
+				.set({
+					claimToken: sql`gen_random_uuid()::text`,
+					lockedAt: now,
+					lockedBy: workerId,
+					status: 'claimed',
+					updatedAt: now
+				})
+				.where(
+					inArray(
+						queueJobsTable.id,
+						db.select({ id: due.id }).from(due)
+					)
+				)
+				.returning();
+			return claimed.map((row) => toJob<Jobs>(row));
+		},
 		completeClaim: async (id, claimToken) => {
 			const updated = await db
 				.update(queueJobsTable)

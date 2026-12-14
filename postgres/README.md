@@ -48,11 +48,8 @@ app.use(queue({ registry, store }));
 ## Usage with Neon (`@neondatabase/serverless`)
 
 `createNeonJobStore` mirrors `createPostgresJobStore` but uses Neon's
-WebSocket Pool. **Important**: the queue's `claimDue` opens a transaction
-and selects with `FOR UPDATE SKIP LOCKED`. Neon's HTTP driver
-(`drizzle-orm/neon-http`) is single-statement and can't do row-level
-locks — use the WebSocket Pool driver here. Your app's other code can
-keep using the HTTP driver; they're independent.
+WebSocket Pool. The factory accepts the Pool driver. Other parts of your
+application can independently use Neon's HTTP driver.
 
 ```ts
 import {
@@ -105,18 +102,17 @@ Then `drizzle-kit generate` / `push` as usual.
 
 ## How claiming works
 
-`claimDue` runs inside a transaction:
+`claimDue` selects due IDs with `FOR UPDATE SKIP LOCKED` in a common
+table expression and updates them with `RETURNING` in the same statement.
+Concurrent workers skip rows held by other claims. Each row receives a fresh
+claim token. This avoids a separate rollback on a disconnected postgres.js
+session. No schema change is required.
 
-```sql
-SELECT … FROM queue_jobs
-WHERE status = 'pending' AND run_at <= $now
-ORDER BY run_at LIMIT $n
-FOR UPDATE SKIP LOCKED;        -- concurrent workers skip locked rows
--- then UPDATE those ids → status='claimed'
-```
-
-This guarantees a job is handed to exactly one worker even with many workers polling.
-Crashed workers are recovered by `reapStuck` (lease expiry → back to `pending`).
+A lost response can still mean the statement committed. Allow the worker
+poll loop to reconnect and `reapStuck` to recover expired leases. Fence
+completion and keep external effects idempotent. An application transaction
+around the store still owns its rollback and can encounter the postgres.js
+3.4.9 late rollback failure after connection loss.
 
 ## License
 
