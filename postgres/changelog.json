@@ -5,6 +5,22 @@
 		{
 			"changes": [
 				{
+					"detail": "The store implements `oldestDue(now)` from `@absolutejs/queue` 0.11: the kind and `runAt` of the pending job that has waited longest past its time, read through the existing `(status, run_at)` index. `@absolutejs/queue/health` uses it to report how late jobs are. Accepts `@absolutejs/queue` 0.11.",
+					"kind": "added",
+					"summary": "Reports its oldest due job, for Queue health checks",
+					"symbols": [
+						"buildPostgresJobStore",
+						"createPostgresJobStore",
+						"createNeonJobStore"
+					]
+				}
+			],
+			"date": "2026-12-17",
+			"version": "0.3.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Claim due jobs with one atomic PostgreSQL statement to avoid rollback on disconnected postgres.js sessions."
 				}

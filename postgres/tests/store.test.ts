@@ -274,6 +274,35 @@ suite('@absolutejs/queue-postgres', () => {
 		expect(counts?.canceled).toBe(0);
 	});
 
+	it('oldestDue names the pending job that has waited longest past its time', async () => {
+		expect(await store.oldestDue?.(5000)).toBeUndefined();
+		await store.enqueue({
+			kind: 'math.add',
+			payload: { left: 1, right: 1 },
+			runAt: 3000
+		});
+		await store.enqueue({
+			kind: 'always.fail',
+			payload: { reason: 'x' },
+			runAt: 1000
+		});
+		await store.enqueue({
+			kind: 'math.add',
+			payload: { left: 2, right: 2 },
+			runAt: 9000
+		});
+		expect(await store.oldestDue?.(5000)).toEqual({
+			kind: 'always.fail',
+			runAt: 1000
+		});
+		expect(await store.oldestDue?.(500)).toBeUndefined();
+		await store.claimDue({ limit: 1, now: 5000, workerId: 'w' });
+		expect(await store.oldestDue?.(5000)).toEqual({
+			kind: 'math.add',
+			runAt: 3000
+		});
+	});
+
 	it('claims each job exactly once across parallel workers', async () => {
 		const total = 100;
 		const claimAt = Date.now() + 1000;

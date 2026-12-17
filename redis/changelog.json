@@ -5,6 +5,28 @@
 		{
 			"changes": [
 				{
+					"detail": "The store implements `oldestDue(now)` from `@absolutejs/queue` 0.11, which `@absolutejs/queue/health` uses to report how late jobs are, and `countByStatus` now counts dead jobs (kept in a `<prefix>dead` sorted set from this version on) instead of always 0. Accepts `@absolutejs/queue` 0.11.",
+					"kind": "added",
+					"summary": "Reports its oldest due job and counts dead jobs, for Queue health checks",
+					"symbols": [
+						"createRedisJobStore"
+					]
+				},
+				{
+					"detail": "`reapStuck` ignored `leaseMs`: claims are scored by their claim time, and every claim older than `now` was reaped, so with two or more workers a job that ran longer than one poll went back to due and ran again. A claim is now reaped only once `leaseMs` has passed since it was claimed. Verified against Redis 7 with two workers and a 1.5 second job: one run where there were two.",
+					"kind": "fixed",
+					"summary": "A job running longer than one poll is no longer taken back and run twice",
+					"symbols": [
+						"createRedisJobStore"
+					]
+				}
+			],
+			"date": "2026-12-17",
+			"version": "0.1.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Builds its manifest with typebox 1.x, which @absolutejs/manifest 0.10 requires; with @sinclair/typebox, setting defaults such as keyPrefix were skipped",
 					"symbols": [
