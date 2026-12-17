@@ -68,9 +68,12 @@ const makeMockRedis = () => {
 	const runReap = (keys: string[], args: string[]): number => {
 		const [claimedKey, dueKey, jobKeyPrefix] = keys;
 		const now = Number(args[0]);
+		const expiredBefore = Number(args[1] ?? args[0]);
 		const claimed = getZset(claimedKey!);
 		const due = getZset(dueKey!);
-		const expired = [...claimed.entries()].filter(([, s]) => s <= now);
+		const expired = [...claimed.entries()].filter(
+			([, s]) => s <= expiredBefore
+		);
 		for (const [id] of expired) {
 			claimed.delete(id);
 			const hash = getHash(`${jobKeyPrefix}${id}`);
@@ -306,8 +309,7 @@ describe('reapStuck', () => {
 			runAt: 500 // due before our claim time
 		});
 		await store.claimDue({ limit: 1, now: 1000, workerId: 'w' });
-		// Mock claimDue stores score = now (1000). reapStuck at now=2000
-		// finds score 1000 <= 2000 and reaps.
+		// Claimed at 1000 with a 500 ms lease: expired by 2000.
 		const reaped = await store.reapStuck({ leaseMs: 500, now: 2000 });
 		expect(reaped).toBe(1);
 		const job = await store.get!(id);
@@ -325,6 +327,52 @@ describe('reapStuck', () => {
 		// reap.
 		const reaped = await store.reapStuck({ leaseMs: 5000, now: 1500 });
 		expect(reaped).toBe(0);
+	});
+});
+
+describe('leases, dead letters and lateness (0.1.0)', () => {
+	test('a claim inside its lease is not reaped, however many polls pass', async () => {
+		const mock = makeMockRedis();
+		const store = createRedisJobStore({ client: mock.client });
+		await store.enqueue({
+			kind: 'math.add',
+			payload: { a: 1, b: 2 },
+			runAt: 0
+		});
+		await store.claimDue({ limit: 1, now: 1000, workerId: 'w' });
+		expect(await store.reapStuck({ leaseMs: 30_000, now: 2000 })).toBe(0);
+		expect(await store.reapStuck({ leaseMs: 30_000, now: 30_999 })).toBe(0);
+		expect(await store.reapStuck({ leaseMs: 30_000, now: 31_000 })).toBe(1);
+	});
+
+	test('jobs that gave up are counted as dead', async () => {
+		const mock = makeMockRedis();
+		const store = createRedisJobStore({ client: mock.client });
+		const id = await store.enqueue({
+			kind: 'math.add',
+			payload: { a: 1, b: 2 },
+			runAt: 0
+		});
+		await store.claimDue({ limit: 1, now: 1000, workerId: 'w' });
+		await store.fail(id, { dead: true, error: 'boom' });
+		expect((await store.countByStatus!()).dead).toBe(1);
+	});
+
+	test('oldestDue names the job that has waited longest past its time', async () => {
+		const mock = makeMockRedis();
+		const store = createRedisJobStore({ client: mock.client });
+		expect(await store.oldestDue!(5000)).toBeUndefined();
+		for (const runAt of [3000, 1000, 9000])
+			await store.enqueue({
+				kind: 'math.add',
+				payload: { a: runAt, b: 2 },
+				runAt
+			});
+		expect(await store.oldestDue!(5000)).toEqual({
+			kind: 'math.add',
+			runAt: 1000
+		});
+		expect(await store.oldestDue!(500)).toBeUndefined();
 	});
 });
 

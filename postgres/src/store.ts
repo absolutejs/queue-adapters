@@ -165,6 +165,26 @@ export const buildPostgresJobStore = <
 				.set({ status: 'done', updatedAt: Date.now() })
 				.where(eq(queueJobsTable.id, id));
 		},
+		oldestDue: async (now) => {
+			// Every kind counts: a job no worker handles is late as well.
+			const [row] = await db
+				.select({
+					kind: queueJobsTable.kind,
+					runAt: queueJobsTable.runAt
+				})
+				.from(queueJobsTable)
+				.where(
+					and(
+						eq(queueJobsTable.status, 'pending'),
+						lte(queueJobsTable.runAt, now)
+					)
+				)
+				.orderBy(asc(queueJobsTable.runAt))
+				.limit(1);
+			return row === undefined
+				? undefined
+				: { kind: row.kind, runAt: Number(row.runAt) };
+		},
 		countByStatus: async () => {
 			const rows = await db
 				.select({

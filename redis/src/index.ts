@@ -161,16 +161,19 @@ return result
 
 /**
  * Atomic reap Lua. KEYS[1] = claimed ZSET, KEYS[2] = due ZSET,
- * KEYS[3] = job-key prefix. ARGV[1] = now. Moves every claimed entry
- * whose lease has expired back to `due`. Returns the count moved.
+ * KEYS[3] = job-key prefix. ARGV[1] = now, ARGV[2] = the latest claim
+ * time whose lease has expired (`now - leaseMs`; claimed scores are the
+ * claim time). Moves every expired claim back to `due`. Returns the
+ * count moved.
  */
 const REAP_LUA = `
 local claimedKey = KEYS[1]
 local dueKey = KEYS[2]
 local jobKeyPrefix = KEYS[3]
 local now = tonumber(ARGV[1])
+local expiredBefore = tonumber(ARGV[2] or ARGV[1])
 
-local ids = redis.call('ZRANGEBYSCORE', claimedKey, '-inf', now)
+local ids = redis.call('ZRANGEBYSCORE', claimedKey, '-inf', expiredBefore)
 for i, id in ipairs(ids) do
     redis.call('ZREM', claimedKey, id)
     -- Restore to due at the job's runAt so it's picked up immediately.
@@ -246,6 +249,8 @@ export const createRedisJobStore = <Jobs extends JobMap>(
 	const prefix = options.keyPrefix ?? DEFAULT_KEY_PREFIX;
 	const dueKey = `${prefix}due`;
 	const claimedKey = `${prefix}claimed`;
+	// Jobs that gave up, scored by when (0.1.0); counted by countByStatus.
+	const deadKey = `${prefix}dead`;
 	const jobKeyPrefix = `${prefix}job:`;
 	const idempotencyKeyPrefix = `${prefix}idempotency:`;
 	const jobKey = (id: JobId): string => `${jobKeyPrefix}${id}`;
@@ -299,22 +304,37 @@ export const createRedisJobStore = <Jobs extends JobMap>(
 		},
 
 		countByStatus: async () => {
-			// Lazy: walk known status partitions by SET-of-ids lookup is
-			// the alternative, but we don't maintain those indexes
-			// (would cost on every transition). For v0.0.1, count just
-			// what's in the structured ZSETs: due (pending) + claimed.
-			// done/dead/canceled require a separate maintained index;
-			// surface 0 for those and document the limitation.
-			const [pending, claimed] = await Promise.all([
+			// Counts what the structured ZSETs hold: due (pending),
+			// claimed and dead. done and canceled keep no index (it would
+			// grow without bound) and read 0.
+			const [pending, claimed, dead] = await Promise.all([
 				client.zcard(dueKey),
-				client.zcard(claimedKey)
+				client.zcard(claimedKey),
+				client.zcard(deadKey)
 			]);
 			return {
 				canceled: 0,
 				claimed,
-				dead: 0,
+				dead,
 				done: 0,
 				pending
+			};
+		},
+
+		oldestDue: async (now: number) => {
+			const [id] = await client.zrangebyscore(
+				dueKey,
+				'-inf',
+				now,
+				0,
+				1
+			);
+			if (id === undefined) return undefined;
+			const hash = await client.hgetall(jobKey(id as JobId));
+			const runAt = Number(hash?.[fields.runAt]);
+			return {
+				kind: hash?.[fields.kind] ?? 'unknown',
+				runAt: Number.isFinite(runAt) ? runAt : now
 			};
 		},
 
@@ -384,6 +404,8 @@ export const createRedisJobStore = <Jobs extends JobMap>(
 			if (!dead) {
 				const runAt = retryAt ?? Number(existing?.[fields.runAt] ?? now);
 				await client.zadd(dueKey, runAt, id);
+			} else {
+				await client.zadd(deadKey, now, id);
 			}
 		},
 
@@ -393,17 +415,14 @@ export const createRedisJobStore = <Jobs extends JobMap>(
 		},
 
 		reapStuck: async ({ leaseMs, now }: ReapStuckOptions) => {
-			// The CLAIM_LUA records lockedAt + leaseMs as the claimed
-			// ZSET score. `now` already accounts for the lease. The
-			// REAP_LUA simply finds claimed entries with score <= now.
-			// leaseMs is preserved here so the signature matches the
-			// existing JobStore contract; the actual gate is baked into
-			// the score at claim time.
-			void leaseMs;
+			// Claimed scores are the claim time (CLAIM_LUA gets a lease of
+			// 0), so a claim has expired once its score is <= now - leaseMs.
+			// Before 0.1.0 this reaped every claim older than `now`: a job
+			// running past one poll went back to due and could run twice.
 			const result = await client.eval(
 				REAP_LUA,
 				[claimedKey, dueKey, jobKeyPrefix],
-				[String(now)]
+				[String(now), String(now - leaseMs)]
 			);
 			return typeof result === 'number' ? result : 0;
 		}
