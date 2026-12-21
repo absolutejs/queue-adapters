@@ -1,0 +1,34 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "Ephemeral signing key, local build only",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAHW44SJDKpfOGYzRHluLNHRE8YERDepZVfnOSnsv/v/E=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "commit": "647923469ad88e1ee209c3ee57aebe89ec0198d1",
+    "tree": "6e982115f8ddca3405c26cd4389a27bb8df8f21a",
+    "repository": "https://github.com/absolutejs/queue-adapters.git",
+    "scope": "Local checks and signed package. CI builds independently.",
+    "platform": "linux",
+    "architecture": "x64",
+    "proof": {
+      "bun": "1.4.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -e; bun install --frozen-lockfile; bash scripts/test-local.sh; for n in redis postgres;do (cd \"$n\";bun run build;node_modules/.bin/absolute-changelog check; bun pm pack --ignore-scripts --quiet --filename \"$D/queue-$n.tgz\";sha256sum \"$D/queue-$n.tgz\");done"
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-21T11:56:23.614Z",
+      "sourceTree": "6e982115f8ddca3405c26cd4389a27bb8df8f21a",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "7e595ba229d005778bb2f1b69d6f28be0f13c8318fbb2aff73cd9355e89087c7",
+        "signature": "oEPCHlLyZHzRpF2Otnzzud3fsYJCLfjDD789kmO94SN/wjjZbXJtX11+QfI7Lotx30HFkPj7iBtAx/nXup2DCg=="
+      }
+    },
+    "artifact": "queue-postgres.tgz",
+    "artifactSha256": "12fb7a4d142e12ba84a8b6aa6125c92e1130e9263fc3b207d0087d3cb00aefbd",
+    "logSha256": "d4a79cbc67f2be7c0cafc736ce4a4f861622a64eb6c4a645cdb2456404b0a3d6"
+  },
+  "artifactSignature": "9CJi1z2FKW/epUo2OeINCTsmR59ZOVo3CcYQJGEV4tKiYpf6Aa9ITHehJ9pEjEtDiv0kx3rLQmHiHxaftbxaAg==",
+  "signatureOfCompactJson": "1+N7/Hml7hG/MM5Y/d76Tn3wYiN+yjzgPHPFWaDUn8HTzWU0+7fXq0drsgeIPLwPK1VA/X4qPD+4DpUa68gkDQ=="
+}
