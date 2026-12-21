@@ -13,7 +13,7 @@
  *     `reapStuck` finds entries whose lease has expired
  *     (`ZRANGEBYSCORE -inf <now>`).
  *   - `<prefix>idempotency:<key>` — STRING mapping idempotency key →
- *     job id, set with NX so a second enqueue with the same key returns
+ *     job id, set inside the enqueue script so a second enqueue with the same key returns
  *     the existing id.
  *   - `<prefix>kind:<kind>` — SET of job ids by kind. Optional;
  *     populated only when `countByStatus` is called (lazy index).
@@ -53,7 +53,7 @@ import type {
 } from '@absolutejs/queue';
 
 /**
- * Minimal Redis command surface. Both ioredis and node-redis v4+
+ * Minimal Redis command surface. Adapters for ioredis and node-redis v4+
  * structurally satisfy this (their typed wrappers expose the same
  * names + signatures). Reads/writes pass through as strings.
  */
@@ -62,11 +62,7 @@ export type RedisCommandClient = {
 	hgetall: (key: string) => Promise<Record<string, string> | null>;
 	hdel: (key: string, ...fields: string[]) => Promise<unknown>;
 	del: (...keys: string[]) => Promise<unknown>;
-	zadd: (
-		key: string,
-		score: number,
-		member: string
-	) => Promise<unknown>;
+	zadd: (key: string, score: number, member: string) => Promise<unknown>;
 	zrem: (key: string, ...members: string[]) => Promise<unknown>;
 	zrangebyscore: (
 		key: string,
@@ -78,11 +74,7 @@ export type RedisCommandClient = {
 	zcard: (key: string) => Promise<number>;
 	sadd: (key: string, ...members: string[]) => Promise<unknown>;
 	srem: (key: string, ...members: string[]) => Promise<unknown>;
-	set: (
-		key: string,
-		value: string,
-		mode?: 'NX'
-	) => Promise<string | null>;
+	set: (key: string, value: string, mode?: 'NX') => Promise<string | null>;
 	get: (key: string) => Promise<string | null>;
 	scard: (key: string) => Promise<number>;
 	smembers: (key: string) => Promise<string[]>;
@@ -94,6 +86,43 @@ export type RedisCommandClient = {
 	 */
 	eval: (script: string, keys: string[], args: string[]) => Promise<unknown>;
 };
+
+// ioredis expects the number of keys before EVAL arguments and an explicit
+// LIMIT token for score ranges. Preserve method receivers for all commands.
+export function adaptIORedis(redis: {
+	call(command: string, ...args: string[]): Promise<unknown>;
+	hgetall(key: string): Promise<Record<string, string>>;
+}): RedisCommandClient {
+	const send = <T>(command: string, ...args: string[]) =>
+		redis.call(command, ...args) as Promise<T>;
+	return {
+		hset: (key, values) => send('HSET', key, ...Object.entries(values).flat()),
+		hgetall: (key) => redis.hgetall(key),
+		hdel: (key, ...fields) => send('HDEL', key, ...fields),
+		del: (...keys) => send('DEL', ...keys),
+		zadd: (key, score, member) => send('ZADD', key, String(score), member),
+		zrem: (key, ...members) => send('ZREM', key, ...members),
+		zrangebyscore: (key, min, max, offset, count) =>
+			send(
+				'ZRANGEBYSCORE',
+				key,
+				String(min),
+				String(max),
+				...(offset !== undefined && count !== undefined
+					? ['LIMIT', String(offset), String(count)]
+					: [])
+			),
+		zcard: (key) => send('ZCARD', key),
+		sadd: (key, ...members) => send('SADD', key, ...members),
+		srem: (key, ...members) => send('SREM', key, ...members),
+		set: (key, value, mode) => send('SET', key, value, ...(mode ? [mode] : [])),
+		get: (key) => send('GET', key),
+		scard: (key) => send('SCARD', key),
+		smembers: (key) => send('SMEMBERS', key),
+		eval: (script, keys, args) =>
+			send('EVAL', script, String(keys.length), ...keys, ...args)
+	};
+}
 
 export type CreateRedisJobStoreOptions = {
 	/** The Redis client. See README for ioredis / node-redis wiring. */
@@ -123,6 +152,23 @@ const fields = {
 	status: 'status',
 	updatedAt: 'updatedAt'
 } as const;
+
+// Redis scripts serialize callers but do not roll back writes on error.
+// Check key types and the score before creating anything.
+const ENQUEUE_LUA = `
+if KEYS[3] then
+ local prior = redis.call('GET', KEYS[3])
+ if prior then return prior end
+end
+local kind = redis.call('TYPE', KEYS[1]).ok
+if kind ~= 'none' and kind ~= 'zset' then return redis.error_reply('Invalid due index') end
+if redis.call('EXISTS', KEYS[2]) ~= 0 then return redis.error_reply('Job id collision') end
+if not tonumber(ARGV[2]) then return redis.error_reply('Invalid job time') end
+redis.call('HSET', KEYS[2], unpack(ARGV, 3))
+redis.call('ZADD', KEYS[1], ARGV[2], ARGV[1])
+if KEYS[3] then redis.call('SET', KEYS[3], ARGV[1]) end
+return ARGV[1]
+`;
 
 /**
  * Atomic claim Lua. KEYS[1] = due ZSET, KEYS[2] = claimed ZSET,
@@ -255,7 +301,7 @@ export const createRedisJobStore = <Jobs extends JobMap>(
 	const idempotencyKeyPrefix = `${prefix}idempotency:`;
 	const jobKey = (id: JobId): string => `${jobKeyPrefix}${id}`;
 
-	const writeJob = async (job: Job<Jobs>): Promise<void> => {
+	const encodeJob = (job: Job<Jobs>) => {
 		const hash: Record<string, string> = {
 			[fields.attempts]: String(job.attempts),
 			[fields.createdAt]: String(job.createdAt),
@@ -279,7 +325,7 @@ export const createRedisJobStore = <Jobs extends JobMap>(
 		if (job.lockedBy !== undefined) {
 			hash[fields.lockedBy] = job.lockedBy;
 		}
-		await client.hset(jobKey(job.id), hash);
+		return Object.entries(hash).flat();
 	};
 
 	return {
@@ -322,13 +368,7 @@ export const createRedisJobStore = <Jobs extends JobMap>(
 		},
 
 		oldestDue: async (now: number) => {
-			const [id] = await client.zrangebyscore(
-				dueKey,
-				'-inf',
-				now,
-				0,
-				1
-			);
+			const [id] = await client.zrangebyscore(dueKey, '-inf', now, 0, 1);
 			if (id === undefined) return undefined;
 			const hash = await client.hgetall(jobKey(id as JobId));
 			const runAt = Number(hash?.[fields.runAt]);
@@ -340,16 +380,6 @@ export const createRedisJobStore = <Jobs extends JobMap>(
 
 		enqueue: async (input) => {
 			const now = Date.now();
-			// Idempotency: if the caller provided a key, check if we've
-			// already enqueued under that key. SET with NX returns null
-			// when the key exists; we read the stored id and return.
-			if (input.idempotencyKey !== undefined) {
-				const idemKey = `${idempotencyKeyPrefix}${input.idempotencyKey}`;
-				const existing = await client.get(idemKey);
-				if (existing !== null) {
-					return existing as JobId;
-				}
-			}
 			const id = createJobId();
 			const job: Job<Jobs> = {
 				attempts: 0,
@@ -365,16 +395,18 @@ export const createRedisJobStore = <Jobs extends JobMap>(
 			if (input.idempotencyKey !== undefined) {
 				job.idempotencyKey = input.idempotencyKey;
 			}
-			await writeJob(job);
-			await client.zadd(dueKey, job.runAt, id);
-			if (input.idempotencyKey !== undefined) {
-				await client.set(
-					`${idempotencyKeyPrefix}${input.idempotencyKey}`,
-					id,
-					'NX'
-				);
-			}
-			return id;
+			if (!Number.isFinite(job.runAt)) throw new RangeError('Invalid runAt');
+			const keys = [dueKey, jobKey(id)];
+			if (job.idempotencyKey !== undefined)
+				keys.push(idempotencyKeyPrefix + job.idempotencyKey);
+			const result = await client.eval(ENQUEUE_LUA, keys, [
+				id,
+				String(job.runAt),
+				...encodeJob(job)
+			]);
+			if (typeof result !== 'string' || !result)
+				throw new Error('Invalid Redis enqueue reply');
+			return result as JobId;
 		},
 
 		fail: async (id: JobId, { dead, error, retryAt }: FailOptions) => {
@@ -391,9 +423,7 @@ export const createRedisJobStore = <Jobs extends JobMap>(
 			// job only has one logical owner at a time (the worker that
 			// claimed it), so the race window is the worker boundary.
 			const existing = await client.hgetall(jobKey(id));
-			const currentAttempts = Number(
-				existing?.[fields.attempts] ?? 0
-			);
+			const currentAttempts = Number(existing?.[fields.attempts] ?? 0);
 			next[fields.attempts] = String(currentAttempts + 1);
 			if (retryAt !== undefined) {
 				next[fields.runAt] = String(retryAt);

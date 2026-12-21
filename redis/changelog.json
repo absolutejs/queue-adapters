@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Enqueue atomically under concurrent idempotency keys, adapt ioredis command signatures and support Queue through 0.13.",
+					"symbols": [
+						"adaptIORedis",
+						"createRedisJobStore"
+					]
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.1.1"
+		},
+		{
+			"changes": [
+				{
 					"detail": "The store implements `oldestDue(now)` from `@absolutejs/queue` 0.11, which `@absolutejs/queue/health` uses to report how late jobs are, and `countByStatus` now counts dead jobs (kept in a `<prefix>dead` sorted set from this version on) instead of always 0. Accepts `@absolutejs/queue` 0.11.",
 					"kind": "added",
 					"summary": "Reports its oldest due job and counts dead jobs, for Queue health checks",

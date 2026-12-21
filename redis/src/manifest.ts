@@ -8,7 +8,7 @@ export const manifest = defineManifest<CreateRedisJobStoreOptions>()({
     accent: "#dc382d",
     category: "infrastructure",
     description:
-      "Redis-backed `JobStore` for `@absolutejs/queue`. Atomic claiming via Lua, sorted-set scheduling by `runAt`, per-job hash records, idempotency keys with SET NX. Takes any client satisfying the narrow `RedisCommandClient` surface — ioredis directly, node-redis v4+ via a small adapter.",
+      "Redis-backed `JobStore` for `@absolutejs/queue`. Atomic claiming via Lua, sorted-set scheduling by `runAt`, per-job hash records, atomic idempotent enqueue. Takes any client satisfying the narrow `RedisCommandClient` surface — ioredis via adaptIORedis, node-redis v4+ via a small adapter.",
     docsUrl: "https://github.com/absolutejs/queue-adapters/tree/main/redis",
     name: "@absolutejs/queue-redis",
     tagline: "Keep background jobs in Redis for high-throughput queues.",
@@ -53,11 +53,11 @@ export const manifest = defineManifest<CreateRedisJobStoreOptions>()({
       }),
       title: "Redis",
       wiring: {
-        code: 'createRedisJobStore({ client: new Redis(${env.REDIS_URL} ?? "redis://127.0.0.1:6379"), keyPrefix: ${settings.keyPrefix} })',
+        code: 'createRedisJobStore({ client: adaptIORedis(new Redis(${env.REDIS_URL} ?? "redis://127.0.0.1:6379")), keyPrefix: ${settings.keyPrefix} })',
         imports: [
           {
             from: "@absolutejs/queue-redis",
-            names: ["createRedisJobStore"],
+            names: ["createRedisJobStore", "adaptIORedis"],
           },
           { from: "ioredis", names: ["Redis"] },
         ],

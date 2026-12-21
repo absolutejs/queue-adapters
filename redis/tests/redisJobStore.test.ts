@@ -33,10 +33,7 @@ const makeMockRedis = () => {
 		return m;
 	};
 
-	const runClaim = (
-		keys: string[],
-		args: string[]
-	): Array<Array<string>> => {
+	const runClaim = (keys: string[], args: string[]): Array<Array<string>> => {
 		const [dueKey, claimedKey, jobKeyPrefix] = keys;
 		const now = Number(args[0]);
 		const limit = Number(args[1]);
@@ -97,13 +94,26 @@ const makeMockRedis = () => {
 			}
 		},
 		eval: async (script, keys, args) => {
+			if (script.includes('Job id collision')) {
+				const [due, job, idem] = keys;
+				if (idem && strings.has(idem)) return strings.get(idem)!;
+				const hash = getHash(job!);
+				for (let i = 2; i < args.length; i += 2)
+					hash.set(args[i]!, args[i + 1]!);
+				getZset(due!).set(args[0]!, Number(args[1]));
+				if (idem) strings.set(idem, args[0]!);
+				return args[0]!;
+			}
 			// Distinguish CLAIM vs REAP by their unique markers: CLAIM
 			// sets status='claimed' + writes lockedBy; REAP sets
 			// status='pending' and HDELs the lock fields.
 			if (script.includes("'lockedBy', workerId")) {
 				return runClaim(keys, args);
 			}
-			if (script.includes("'lockedAt', 'lockedBy'") && script.includes("'pending'")) {
+			if (
+				script.includes("'lockedAt', 'lockedBy'") &&
+				script.includes("'pending'")
+			) {
 				return runReap(keys, args);
 			}
 			return null;
@@ -278,9 +288,7 @@ describe('fail + retry + dead-letter', () => {
 		expect(job!.runAt).toBe(2_000_000);
 		expect(job!.lastError).toBe('transient');
 		expect(mock.zsets.get('absolutejs:queue:claimed')!.size).toBe(0);
-		expect(mock.zsets.get('absolutejs:queue:due')!.get(id)).toBe(
-			2_000_000
-		);
+		expect(mock.zsets.get('absolutejs:queue:due')!.get(id)).toBe(2_000_000);
 	});
 
 	test('fail with dead=true marks dead, no re-queue', async () => {

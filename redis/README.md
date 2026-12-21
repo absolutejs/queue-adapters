@@ -40,7 +40,7 @@ import {
   t,
   type JobMapFromDefinition
 } from '@absolutejs/queue';
-import { createRedisJobStore } from '@absolutejs/queue-redis';
+import { adaptIORedis, createRedisJobStore } from '@absolutejs/queue-redis';
 
 const redis = new Redis(process.env.REDIS_URL!);
 
@@ -49,7 +49,7 @@ const jobs = defineJobs({
 });
 
 const store = createRedisJobStore<JobMapFromDefinition<typeof jobs>>({
-  client: redis,                    // ioredis structurally satisfies RedisCommandClient
+  client: adaptIORedis(redis),
   keyPrefix: 'myapp:queue:',         // optional
 });
 
@@ -158,3 +158,18 @@ this.
 
 Apache 2.0. Tier B substrate-adjacent — rides
 `@absolutejs/queue` (BSL Tier A).
+
+### Atomic enqueue in 0.1.1
+
+Use `adaptIORedis(redis)` with ioredis. Its EVAL and sorted-set signatures
+differ from the adapter contract. The enqueue script checks the current
+mapping, writes one job hash and schedules it in a single Redis invocation.
+The first job wins for each prefix and idempotency key, including after
+completion. Existing mappings are preserved. Use a new key for new work.
+
+Upgrade every producer before relying on this guarantee. Drain old
+producers first and inspect existing duplicates. Use a dedicated Redis
+instance with noeviction, persistence and sufficient headroom. Redis script
+errors do not roll back earlier commands. Keep handlers idempotent across
+retries and reconcile uncertain outcomes. Run the concurrent test against
+a disposable server with QUEUE_TEST_REDIS_URL.
