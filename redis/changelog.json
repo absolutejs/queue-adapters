@@ -6,6 +6,30 @@
 			"changes": [
 				{
 					"kind": "fixed",
+					"summary": "A job whose stored payload can't be decoded is dead-lettered instead of failing the whole claim (which the reaper then claimed again forever); a claim reply that isn't a list throws instead of reading as no jobs",
+					"symbols": [
+						"createRedisJobStore"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "fail and complete are one Lua script each: before, a dropped connection partway through left the job in no index (not due, not claimed), so it was never retried or reaped. Finishing a job that no longer exists no longer recreates it",
+					"symbols": [
+						"createRedisJobStore"
+					]
+				},
+				{
+					"kind": "changed",
+					"summary": "Peer range @absolutejs/queue >=0.11.0 <0.15.0 (admits 0.14; the floor matches the APIs this adapter uses)"
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.2.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "fixed",
 					"summary": "Enqueue atomically under concurrent idempotency keys, adapt ioredis command signatures and support Queue through 0.13.",
 					"symbols": [
 						"adaptIORedis",

@@ -5,6 +5,24 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "A store opened from a connection string gives up connecting after 10 s (postgres.js connect_timeout, Neon connectionTimeoutMillis) instead of holding the worker's poll",
+					"symbols": [
+						"createPostgresJobStore",
+						"createNeonJobStore"
+					]
+				},
+				{
+					"kind": "changed",
+					"summary": "Peer range @absolutejs/queue >=0.13.0 <0.15.0 (admits 0.14; the floor matches the APIs this adapter uses)"
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.3.2"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Support Queue 0.12 and 0.13 with PostgreSQL, Bun SQL and Neon WebSocket verification."
 				}
