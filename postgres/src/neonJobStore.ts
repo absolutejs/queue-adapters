@@ -33,7 +33,11 @@ export const createNeonJobStore = <const Def extends JobDefinition>(
 	const pool =
 		'pool' in options
 			? options.pool
-			: new Pool({ connectionString: options.connectionString });
+			: new Pool({
+					connectionString: options.connectionString,
+					// Give up connecting after 10 s instead of holding the poll.
+					connectionTimeoutMillis: 10_000
+				});
 	const db = drizzle({ client: pool });
 
 	return buildPostgresJobStore(db, options.jobs);

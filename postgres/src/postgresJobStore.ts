@@ -22,7 +22,12 @@ export const createPostgresJobStore = <const Def extends JobDefinition>(
 	const client =
 		'client' in options
 			? options.client
-			: postgres(options.connectionString, { prepare: false });
+			: // A database that never answers must not hold the worker's
+				// poll forever: give up connecting after 10 s.
+				postgres(options.connectionString, {
+					connect_timeout: 10,
+					prepare: false
+				});
 	const db = drizzle({ client });
 
 	return buildPostgresJobStore(db, options.jobs);
