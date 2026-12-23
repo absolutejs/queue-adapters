@@ -2,3 +2,4 @@
 export { buildPostgresJobStore } from './store';
 export { queueJobsTable, queueSchema } from './schema';
 export type { QueueJobInsert, QueueJobRow } from './schema';
+export * from './jobJournal';

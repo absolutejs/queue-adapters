@@ -502,3 +502,4 @@ export const createRedisJobStore = <Jobs extends JobMap>(
     },
   };
 };
+export * from './jobJournal';

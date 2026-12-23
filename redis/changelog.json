@@ -6,6 +6,19 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Support Queue 0.16 protected jobs with atomic tenant claims and single-use grants",
+					"symbols": [
+						"createRedisJobJournal"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.2.2"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Support Queue 0.15 managed schedules without changing the job store contract",
 					"symbols": [
 						"createRedisJobStore"

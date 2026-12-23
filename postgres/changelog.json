@@ -6,6 +6,20 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Support Queue 0.16 protected jobs with atomic tenant claims and single-use grants",
+					"symbols": [
+						"createPostgresJobJournal",
+						"protectedJobMigration"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.3.4"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Support Queue 0.15 managed schedules without changing the job store contract",
 					"symbols": [
 						"createPostgresJobStore"

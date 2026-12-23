@@ -1,6 +1,6 @@
 {
 	"name": "@absolutejs/queue-postgres",
-	"version": "0.3.3",
+	"version": "0.3.4",
 	"description": "Postgres (Drizzle) storage adapter for @absolutejs/queue — postgres.js + Neon serverless",
 	"repository": {
 		"type": "git",
@@ -42,7 +42,7 @@
 		"prepublishOnly": "bunx absolute-changelog check"
 	},
 	"peerDependencies": {
-		"@absolutejs/queue": ">=0.13.0 <0.16.0",
+		"@absolutejs/queue": ">=0.13.0 <0.17.0",
 		"@neondatabase/serverless": ">=1.1.0 <2",
 		"drizzle-orm": ">=1.0.0-rc.6 <2",
 		"postgres": ">=3.4.9 <4"

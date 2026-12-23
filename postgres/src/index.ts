@@ -5,3 +5,4 @@ export type { CreatePostgresJobStoreOptions } from './postgresJobStore';
 export { queueJobsTable, queueSchema } from './schema';
 export type { QueueJobInsert, QueueJobRow } from './schema';
 export { buildPostgresJobStore } from './store';
+export * from './jobJournal';

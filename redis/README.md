@@ -173,3 +173,13 @@ instance with noeviction, persistence and sufficient headroom. Redis script
 errors do not roll back earlier commands. Keep handlers idempotent across
 retries and reconcile uncertain outcomes. Run the concurrent test against
 a disposable server with QUEUE_TEST_REDIS_URL.
+
+### Protected jobs in Queue 0.16
+
+Stop all legacy workers before assigning tenant ownership and reviewing each
+old row. Use a new journal per backend. Keep legacy storage read-only and
+never let the old reaper process protected work. Use Queue's reviewed adoption
+for pending, uncertain and confirmed operations. Keep terminal keys and used
+grants durable. Back up the whole namespace together and reconcile external
+effects before reopening a restored journal. Use synchronized clocks.
+Pass createRedisJobJournal({client: adaptIORedis(redis), persistent: true}) to createProtectedJobStore. Use a dedicated noeviction deployment with durable writes and acknowledged failover. Never expire keys. If acknowledged data can be lost, use PostgreSQL or require offline reconciliation before restart.

@@ -148,3 +148,13 @@ restricted to both the adapter's job definition and the worker's registered
 handlers before the database applies its claim limit. Empty handler sets claim
 nothing. Upgrade every worker attached to a shared table before producing new
 job kinds; an older, unfiltered worker can still claim and reject those jobs.
+
+### Protected jobs in Queue 0.16
+
+Stop all legacy workers before assigning tenant ownership and reviewing each
+old row. Use a new journal per backend. Keep legacy storage read-only and
+never let the old reaper process protected work. Use Queue's reviewed adoption
+for pending, uncertain and confirmed operations. Keep terminal keys and used
+grants durable. Back up the whole namespace together and reconcile external
+effects before reopening a restored journal. Use synchronized clocks.
+Apply protectedJobMigration once. Pass createPostgresJobJournal({query}) to createProtectedJobStore. Execute parameterized statements on the primary and return rows as an array. Keep grants and operations on the same database.
