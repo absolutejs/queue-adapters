@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Support Queue 0.15 managed schedules without changing the job store contract",
+					"symbols": [
+						"createPostgresJobStore"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.3.3"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "A store opened from a connection string gives up connecting after 10 s (postgres.js connect_timeout, Neon connectionTimeoutMillis) instead of holding the worker's poll",
 					"symbols": [

@@ -12,7 +12,7 @@
     },
     "postgres": {
       "name": "@absolutejs/queue-postgres",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "dependencies": {
         "@absolutejs/manifest": "^0.10.0",
         "typebox": "^1.4.8",
@@ -28,7 +28,7 @@
         "typescript": "5.8.3",
       },
       "peerDependencies": {
-        "@absolutejs/queue": ">=0.13.0 <0.15.0",
+        "@absolutejs/queue": ">=0.13.0 <0.16.0",
         "@neondatabase/serverless": ">=1.1.0 <2",
         "drizzle-orm": ">=1.0.0-rc.6 <2",
         "postgres": ">=3.4.9 <4",
@@ -40,7 +40,7 @@
     },
     "redis": {
       "name": "@absolutejs/queue-redis",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@absolutejs/manifest": "^0.10.0",
         "typebox": "^1.4.8",
@@ -54,7 +54,7 @@
         "typescript": "5.8.3",
       },
       "peerDependencies": {
-        "@absolutejs/queue": ">=0.11.0 <0.15.0",
+        "@absolutejs/queue": ">=0.11.0 <0.16.0",
       },
     },
   },
