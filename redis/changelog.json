@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "The setup Studio writes compiles: the store is typed by the app's own jobs"
+				}
+			],
+			"date": "2026-12-27",
+			"version": "0.2.3"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Support Queue 0.16 protected jobs with atomic tenant claims and single-use grants",
 					"symbols": [

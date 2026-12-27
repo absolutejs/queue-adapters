@@ -53,8 +53,15 @@ export const manifest = defineManifest<CreateRedisJobStoreOptions>()({
       }),
       title: "Redis",
       wiring: {
-        code: 'createRedisJobStore({ client: adaptIORedis(new Redis(${env.REDIS_URL} ?? "redis://127.0.0.1:6379")), keyPrefix: ${settings.keyPrefix} })',
+        // `jobs` is the module-scope defineJobs binding declared by
+        // @absolutejs/queue's default wiring recipe.
+        code: 'createRedisJobStore<JobMapFromDefinition<typeof jobs>>({ client: adaptIORedis(new Redis(${env.REDIS_URL} ?? "redis://127.0.0.1:6379")), keyPrefix: ${settings.keyPrefix} })',
         imports: [
+          {
+            from: "@absolutejs/queue",
+            names: ["JobMapFromDefinition"],
+            typeOnly: true,
+          },
           {
             from: "@absolutejs/queue-redis",
             names: ["createRedisJobStore", "adaptIORedis"],
