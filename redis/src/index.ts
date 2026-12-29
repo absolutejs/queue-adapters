@@ -193,27 +193,30 @@ local ids = redis.call('ZRANGEBYSCORE', dueKey, '-inf', now, 'LIMIT', 0, limit)
 local result = {}
 for i, id in ipairs(ids) do
     redis.call('ZREM', dueKey, id)
-    redis.call('ZADD', claimedKey, now + leaseMs, id)
-    redis.call('HSET', jobKeyPrefix .. id,
-        'status', 'claimed',
-        'lockedAt', tostring(now),
-        'lockedBy', workerId,
-        'updatedAt', tostring(now))
-    local job = redis.call('HGETALL', jobKeyPrefix .. id)
-    table.insert(result, job)
+    if redis.call('HGET', jobKeyPrefix .. id, 'status') == 'pending' then
+        redis.call('ZADD', claimedKey, now + leaseMs, id)
+        redis.call('HSET', jobKeyPrefix .. id,
+            'status', 'claimed',
+            'lockedAt', tostring(now),
+            'lockedBy', workerId,
+            'updatedAt', tostring(now))
+        local job = redis.call('HGETALL', jobKeyPrefix .. id)
+        table.insert(result, job)
+    end
 end
 return result
 `;
 
 /**
  * Atomic completion. KEYS[1] = claimed ZSET, KEYS[2] = due ZSET,
- * KEYS[3] = the job hash. ARGV[1] = now. One script, so a connection that
+ * KEYS[3] = the job hash, KEYS[4] = dead ZSET. ARGV = id, now. One script, so a connection that
  * drops halfway can't leave a job out of every index (where nothing would
  * ever reap or retry it). A job that no longer exists is not recreated.
  */
 const COMPLETE_LUA = `
 redis.call('ZREM', KEYS[1], ARGV[1])
 redis.call('ZREM', KEYS[2], ARGV[1])
+redis.call('ZREM', KEYS[4], ARGV[1])
 if redis.call('EXISTS', KEYS[3]) == 0 then return 0 end
 redis.call('HSET', KEYS[3], 'status', 'done', 'updatedAt', ARGV[2])
 redis.call('HDEL', KEYS[3], 'lockedAt', 'lockedBy')
@@ -240,8 +243,10 @@ redis.call('HSET', KEYS[4],
 if ARGV[5] ~= '' then redis.call('HSET', KEYS[4], 'runAt', ARGV[5]) end
 redis.call('HDEL', KEYS[4], 'lockedAt', 'lockedBy')
 if dead then
+    redis.call('ZREM', KEYS[2], ARGV[1])
     redis.call('ZADD', KEYS[3], ARGV[2], ARGV[1])
 else
+    redis.call('ZREM', KEYS[3], ARGV[1])
     local runAt = tonumber(redis.call('HGET', KEYS[4], 'runAt')) or tonumber(ARGV[2])
     redis.call('ZADD', KEYS[2], runAt, ARGV[1])
 end
@@ -260,19 +265,23 @@ local claimedKey = KEYS[1]
 local dueKey = KEYS[2]
 local jobKeyPrefix = KEYS[3]
 local now = tonumber(ARGV[1])
+local moved = 0
 local expiredBefore = tonumber(ARGV[2] or ARGV[1])
 
 local ids = redis.call('ZRANGEBYSCORE', claimedKey, '-inf', expiredBefore)
 for i, id in ipairs(ids) do
     redis.call('ZREM', claimedKey, id)
-    -- Restore to due at the job's runAt so it's picked up immediately.
-    local runAtStr = redis.call('HGET', jobKeyPrefix .. id, 'runAt')
-    local runAt = tonumber(runAtStr) or now
-    redis.call('ZADD', dueKey, runAt, id)
-    redis.call('HDEL', jobKeyPrefix .. id, 'lockedAt', 'lockedBy')
-    redis.call('HSET', jobKeyPrefix .. id, 'status', 'pending', 'updatedAt', tostring(now))
+    if redis.call('HGET', jobKeyPrefix .. id, 'status') == 'claimed' then
+        -- Restore to due at the job's runAt so it's picked up immediately.
+        local runAtStr = redis.call('HGET', jobKeyPrefix .. id, 'runAt')
+        local runAt = tonumber(runAtStr) or now
+        redis.call('ZADD', dueKey, runAt, id)
+        redis.call('HDEL', jobKeyPrefix .. id, 'lockedAt', 'lockedBy')
+        redis.call('HSET', jobKeyPrefix .. id, 'status', 'pending', 'updatedAt', tostring(now))
+        moved = moved + 1
+    end
 end
-return #ids
+return moved
 `;
 
 const hashToJob = <Jobs extends JobMap>(
@@ -390,6 +399,10 @@ export const createRedisJobStore = <Jobs extends JobMap>(
 
   return {
     claimDue: async ({ limit, now, workerId }: ClaimDueOptions) => {
+      // Redis treats a negative LIMIT count as unbounded.
+      if (!Number.isSafeInteger(limit) || limit < 0)
+        throw new RangeError("limit");
+      if (limit === 0) return [];
       const result = await client.eval(
         CLAIM_LUA,
         [dueKey, claimedKey, jobKeyPrefix],
@@ -414,7 +427,7 @@ export const createRedisJobStore = <Jobs extends JobMap>(
     complete: async (id: JobId) => {
       await client.eval(
         COMPLETE_LUA,
-        [claimedKey, dueKey, jobKey(id)],
+        [claimedKey, dueKey, jobKey(id), deadKey],
         [id, String(Date.now())],
       );
     },
@@ -502,4 +515,4 @@ export const createRedisJobStore = <Jobs extends JobMap>(
     },
   };
 };
-export * from './jobJournal';
+export * from "./jobJournal";

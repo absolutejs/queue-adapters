@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Bound Redis claims, skip deleted or stale jobs, reconcile dead and due indexes, and validate journal times before mutation.",
+					"symbols": [
+						"createRedisJobStore"
+					]
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.2.5"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Ship offline queue-redis diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
 				}
