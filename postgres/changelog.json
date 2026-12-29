@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Retry admission if the conflicting job finishes before lookup and clear claim metadata when leaving the claimed state.",
+					"symbols": [
+						"buildPostgresJobStore"
+					]
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.3.6"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Ship offline queue-postgres diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
 				}
