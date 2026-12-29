@@ -47,6 +47,7 @@ const makeMockRedis = () => {
     const result: Array<Array<string>> = [];
     for (const [id] of eligible) {
       due.delete(id);
+      if (hashes.get(jobKeyPrefix! + id)?.get("status") !== "pending") continue;
       claimed.set(id, now); // Mock: stores lockedAt; real Lua uses lockedAt + leaseMs (which the adapter passes as 0 for tests of claimDue, so equivalent).
       const hash = getHash(`${jobKeyPrefix}${id}`);
       hash.set("status", "claimed");
@@ -71,8 +72,11 @@ const makeMockRedis = () => {
     const expired = [...claimed.entries()].filter(
       ([, s]) => s <= expiredBefore,
     );
+    let moved = 0;
     for (const [id] of expired) {
       claimed.delete(id);
+      if (hashes.get(jobKeyPrefix! + id)?.get("status") !== "claimed") continue;
+      moved++;
       const hash = getHash(`${jobKeyPrefix}${id}`);
       const runAt = Number(hash.get("runAt") ?? now);
       due.set(id, runAt);
@@ -81,7 +85,7 @@ const makeMockRedis = () => {
       hash.set("status", "pending");
       hash.set("updatedAt", String(now));
     }
-    return expired.length;
+    return moved;
   };
 
   const client: RedisCommandClient = {
@@ -106,7 +110,8 @@ const makeMockRedis = () => {
       }
       // COMPLETE and FAIL (0.2.0), mirroring their Lua.
       if (script.includes("'status', 'done'")) {
-        const [claimedKey, dueKey, job] = keys;
+        const [claimedKey, dueKey, job, deadKey] = keys;
+        getZset(deadKey!).delete(args[0]!);
         getZset(claimedKey!).delete(args[0]!);
         getZset(dueKey!).delete(args[0]!);
         if (!hashes.has(job!)) return 0;
@@ -131,6 +136,7 @@ const makeMockRedis = () => {
         if (retryAt) hash.set("runAt", retryAt);
         hash.delete("lockedAt");
         hash.delete("lockedBy");
+        getZset(dead ? dueKey! : deadKey!).delete(id!);
         if (dead) getZset(deadKey!).set(id!, Number(now));
         else getZset(dueKey!).set(id!, Number(hash.get("runAt") ?? now));
         return 1;

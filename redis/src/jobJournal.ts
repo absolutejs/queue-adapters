@@ -78,6 +78,13 @@ export function createRedisJobJournal(options: {
       grant?: string,
       validUntil?: number,
     ) {
+      // A Lua error after HSET does not roll back the body or a spent grant.
+      if (!Number.isSafeInteger(due)) throw new RangeError("due");
+      if (
+        validUntil !== undefined &&
+        (!Number.isSafeInteger(validUntil) || validUntil <= 0)
+      )
+        throw new RangeError("validUntil");
       const key = base(tenant);
       const result = await client.eval(
         swap,
