@@ -178,6 +178,56 @@ suite('@absolutejs/queue-postgres', () => {
 		expect(done?.length).toBe(1);
 	});
 
+	it('does not return a phantom id if a conflicting job finishes before lookup', async () => {
+		const enqueue = () =>
+			store.enqueue({
+				idempotencyKey: 'race',
+				kind: 'math.add',
+				payload: { left: 1, right: 2 }
+			});
+		const original = await enqueue();
+		// Force the exact interleaving at the end of the conflicting INSERT.
+		await client`create function finish_conflict() returns trigger language plpgsql as $$
+ begin
+ if not exists(select 1 from inserted_rows) then
+ update queue_jobs set status='done' where idempotency_key='race';
+ end if;
+ return null;
+ end $$`;
+		try {
+			await client`create trigger finish_conflict after insert on queue_jobs referencing new table as inserted_rows for each statement execute function finish_conflict()`;
+			const next = await enqueue();
+			expect(next).not.toBe(original);
+			expect((await store.get!(next))?.status).toBe('pending');
+		} finally {
+			await client`drop trigger if exists finish_conflict on queue_jobs`;
+			await client`drop function finish_conflict()`;
+		}
+	});
+
+	it('removes stale claim fields on administrative and legacy transitions', async () => {
+		for (const action of ['cancel', 'retry', 'complete', 'fail'] as const) {
+			const id = await store.enqueue({
+				kind: 'math.add',
+				payload: { left: 1, right: 2 },
+				runAt: 0
+			});
+			const [job] = await store.claimDue({
+				limit: 1,
+				now: 1,
+				workerId: 'worker'
+			});
+			expect(job?.id).toBe(id);
+			expect(job?.claimToken).toBeTruthy();
+			if (action === 'fail')
+				await store.fail(id, { dead: true, error: 'test' });
+			else await store[action]!(id);
+			const result = await store.get!(id);
+			expect(result?.claimToken).toBeUndefined();
+			expect(result?.lockedAt).toBeUndefined();
+			expect(result?.lockedBy).toBeUndefined();
+		}
+	});
 	it('dedupes enqueue by idempotency key', async () => {
 		const first = await store.enqueue({
 			idempotencyKey: 'once',

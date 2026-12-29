@@ -54,6 +54,7 @@ export const buildPostgresJobStore = <
 			const updated = await db
 				.update(queueJobsTable)
 				.set({
+					claimToken: null,
 					lockedAt: null,
 					lockedBy: null,
 					status: 'canceled',
@@ -162,7 +163,13 @@ export const buildPostgresJobStore = <
 		complete: async (id) => {
 			await db
 				.update(queueJobsTable)
-				.set({ status: 'done', updatedAt: Date.now() })
+				.set({
+					claimToken: null,
+					lockedBy: null,
+					lockedAt: null,
+					status: 'done',
+					updatedAt: Date.now()
+				})
 				.where(eq(queueJobsTable.id, id));
 		},
 		oldestDue: async (now) => {
@@ -235,33 +242,47 @@ export const buildPostgresJobStore = <
 			// Atomic dedupe: the partial unique index guarantees one active job
 			// per key even under concurrent enqueues. On conflict, return the
 			// existing one.
-			const inserted = await db
-				.insert(queueJobsTable)
-				.values(values)
-				.onConflictDoNothing({
-					target: queueJobsTable.idempotencyKey,
-					where: sql`${queueJobsTable.status} in ('pending', 'claimed')`
-				})
-				.returning({ id: queueJobsTable.id });
-			if (inserted[0]) return inserted[0].id as JobId;
+			// The conflicting job can finish before the lookup. Retry admission
+			// in that case, never returning an ID that was not persisted.
+			for (let attempt = 0; attempt < 3; attempt++) {
+				const inserted = await db
+					.insert(queueJobsTable)
+					.values(values)
+					.onConflictDoNothing({
+						target: queueJobsTable.idempotencyKey,
+						where: sql`${queueJobsTable.status} in ('pending', 'claimed')`
+					})
+					.returning({ id: queueJobsTable.id });
+				if (inserted[0]) return inserted[0].id as JobId;
 
-			const [existing] = await db
-				.select({ id: queueJobsTable.id })
-				.from(queueJobsTable)
-				.where(
-					and(
-						eq(queueJobsTable.idempotencyKey, input.idempotencyKey),
-						inArray(queueJobsTable.status, ['pending', 'claimed'])
+				const [existing] = await db
+					.select({ id: queueJobsTable.id })
+					.from(queueJobsTable)
+					.where(
+						and(
+							eq(
+								queueJobsTable.idempotencyKey,
+								input.idempotencyKey
+							),
+							inArray(queueJobsTable.status, [
+								'pending',
+								'claimed'
+							])
+						)
 					)
-				)
-				.limit(1);
+					.limit(1);
 
-			return (existing?.id ?? id) as JobId;
+				if (existing) return existing.id as JobId;
+			}
+			throw new Error(
+				'Queue admission changed repeatedly. Retry with the same idempotency key.'
+			);
 		},
 		fail: async (id, { dead, error, retryAt }) => {
 			await db
 				.update(queueJobsTable)
 				.set({
+					claimToken: null,
 					attempts: sql`${queueJobsTable.attempts} + 1`,
 					lastError: error,
 					lockedAt: null,
@@ -346,6 +367,7 @@ export const buildPostgresJobStore = <
 			const updated = await db
 				.update(queueJobsTable)
 				.set({
+					claimToken: null,
 					attempts: 0,
 					lastError: null,
 					lockedAt: null,
