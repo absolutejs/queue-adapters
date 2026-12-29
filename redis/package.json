@@ -1,6 +1,6 @@
 {
 	"name": "@absolutejs/queue-redis",
-	"version": "0.2.3",
+	"version": "0.2.4",
 	"description": "Redis-backed JobStore for @absolutejs/queue. Atomic Lua claim, sorted-set scheduling by runAt, per-job hash records. For shops running Redis instead of (or alongside) Postgres.",
 	"repository": {
 		"type": "git",
@@ -59,16 +59,20 @@
 			"import": "./dist/manifest.js",
 			"default": "./dist/manifest.js"
 		},
-		"./manifest.json": "./dist/manifest.json"
+		"./manifest.json": "./dist/manifest.json",
+		"./diagnostics": "./diagnostics.mjs"
 	},
 	"files": [
 		"CHANGELOG.md",
 		"README.md",
 		"changelog.json",
-		"dist"
+		"dist",
+		"diagnostics.mjs"
 	],
 	"absolutejs": {
-		"manifestContract": 2
+		"manifestContract": 2,
+		"doctorContract": 1,
+		"doctorHostChecks": true
 	},
 	"dependencies": {
 		"@absolutejs/manifest": "^0.10.0",
