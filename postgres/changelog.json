@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Review PostgreSQL, Neon and Drizzle job store wiring, journal operations and claim lifecycle in Doctor.",
+					"symbols": [
+						"buildPostgresJobStore"
+					]
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.3.7"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Retry admission if the conflicting job finishes before lookup and clear claim metadata when leaving the claimed state.",
 					"symbols": [
