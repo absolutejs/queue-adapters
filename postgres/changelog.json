@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Ship offline queue-postgres diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.3.5"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Support Queue 0.16 protected jobs with atomic tenant claims and single-use grants",
 					"symbols": [

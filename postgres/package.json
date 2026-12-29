@@ -1,6 +1,6 @@
 {
 	"name": "@absolutejs/queue-postgres",
-	"version": "0.3.4",
+	"version": "0.3.5",
 	"description": "Postgres (Drizzle) storage adapter for @absolutejs/queue — postgres.js + Neon serverless",
 	"repository": {
 		"type": "git",
@@ -91,16 +91,20 @@
 			"types": "./dist/drizzle.d.ts",
 			"import": "./dist/drizzle.js",
 			"default": "./dist/drizzle.js"
-		}
+		},
+		"./diagnostics": "./diagnostics.mjs"
 	},
 	"files": [
 		"CHANGELOG.md",
 		"README.md",
 		"changelog.json",
-		"dist"
+		"dist",
+		"diagnostics.mjs"
 	],
 	"absolutejs": {
-		"manifestContract": 2
+		"manifestContract": 2,
+		"doctorContract": 1,
+		"doctorHostChecks": true
 	},
 	"dependencies": {
 		"@absolutejs/manifest": "^0.10.0",

@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Ship offline queue-redis diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.2.4"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "The setup Studio writes compiles: the store is typed by the app's own jobs"
 				}
